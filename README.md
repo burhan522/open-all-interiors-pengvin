@@ -34,7 +34,7 @@ More is in the VISE menu under **Extensions > Open Access**, and off at first:
 
     cargo build --release --locked
 
-Copy `mod.toml`, `scripts` and `target/release/libopen_all_interiors.so` into a folder `open-all-interiors` in PengVIn's `mods` folder, then switch the mod on in the launcher.
+Copy `mod.toml`, `icon.svg`, `scripts` and `target/release/libopen_all_interiors.so` into a folder `open-all-interiors` in PengVIn's `mods` folder, then switch the mod on in the launcher.
 
 ## Licence
 
