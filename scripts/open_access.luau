@@ -533,6 +533,14 @@ local function near_vault(x: number, y: number): boolean
     end
     return false
 end
+-- A search reaches further than you stand, so every door found also counts by its own place.
+local function vault_door(ent: any): boolean
+    if not on.hold_vault then
+        return false
+    end
+    local ok, x, y = coords_of(ent)
+    return not ok or near_vault(x, y)
+end
 local hold = { nxt = 0.0, on = true, why = "" }
 local function doors_on_hold(ped: string): boolean
     if clock < hold.nxt then
@@ -653,7 +661,7 @@ local function scan_tick(ped: string)
             local ent = entity_at(i)
             if ent then
                 local door = door_of(ent)
-                if door ~= nil then
+                if door ~= nil and not vault_door(ent) then
                     scan.found[tostring(door)] = door
                 end
             end
@@ -751,8 +759,7 @@ local function aim_tick(player: any)
     local ent = aimed_entity(player)
     if ent then
         -- Aiming reaches further than the pause around you, so a door at a vault counts by its own place.
-        local ok, x, y = coords_of(ent)
-        if not ok or near_vault(x, y) then
+        if vault_door(ent) then
             return
         end
         local door = door_of(ent)
@@ -1373,6 +1380,12 @@ local function selftest(wait_near: { number }?)
     end
     table.sort(keys)
     check("doors found around Delights", #keys > 0, string.format("%d items, %d doors", n, #keys))
+    local me = player_ped()
+    hold.nxt = 0.0
+    if not me or doors_on_hold(me) then
+        log("selftest: doors not touched, they are paused: " .. hold.why)
+        keys = {}
+    end
     local locked_before, unlocked_now, held_open = 0, 0, 0
     for idx, key in ipairs(keys) do
         local door = found[key]
@@ -1468,6 +1481,9 @@ local function set_flag(key: string, value: boolean, what: string)
     if key == "hold_mission" or key == "hold_vault" then
         hold.nxt = 0.0 -- counts at once
         interiors_last = -100.0
+        -- What was found under the other setting is looked for again.
+        entrances, doors = {}, {}
+        scan.phase, scan.nxt = "idle", 0
     end
     if key == "places" and value then
         places_last_pass = -1000.0
@@ -1488,7 +1504,7 @@ local function set_all(value: boolean)
     set_flag("places", value, "unlock story places")
 end
 
-page:add_toggle("all", "Open everything", "Weapons everywhere, auto-unlock doors and all story places together.",
+page:add_toggle("all", "Open everything", "Weapons everywhere, auto-unlock doors and all story places together. Back up saves first.",
     on.weapons and on.doors and on.places, set_all)
 page:add_toggle("weapons", "Weapons everywhere", "Clears the no-weapons bit that clubs and safe places set.", on.weapons,
     function(v) set_flag("weapons", v, "weapons everywhere") end)
@@ -1500,13 +1516,13 @@ page:add_toggle("aim", "Unlock doors I aim at", "Any distance, with a weapon out
     function(v) set_flag("aim", v, "unlock doors I aim at") end)
 page:add_toggle("hold_mission", "Pause in story missions", "Leaves doors alone during a story mission. Off: doors open there too, which can upset a mission.", on.hold_mission,
     function(v) set_flag("hold_mission", v, "pause in story missions") end)
-page:add_toggle("hold_vault", "Pause near bank vaults", "Leaves doors alone within 90 m of the eight bank vaults. Off: they open too, which can upset robbery mods.", on.hold_vault,
+page:add_toggle("hold_vault", "Pause near bank vaults", "Leaves doors within 90 m of the eight bank vaults alone, and all doors while you are that close. Off: they open too, which can upset robbery mods.", on.hold_vault,
     function(v) set_flag("hold_vault", v, "pause near bank vaults") end)
 page:add_toggle("places", "Unlock all story places", "Clears the story 'unavailable' flag on " .. #PLACES .. " places every 20 s (not the prison, corrections or the characters' homes). Back up saves first.", on.places,
     function(v) set_flag("places", v, "unlock story places") end)
 page:add_toggle("hud", "Show status on screen", "A line at the top left while something is on.", on.hud,
     function(v) set_flag("hud", v, "status line") end)
-page:add_action("tp_delights", "Teleport to Delights Cabaret", "Unlocks it and puts you in its lobby.", teleport_delights)
+page:add_action("tp_delights", "Teleport to Delights Cabaret", "Unlocks it for the story too and puts you in its lobby. Back up saves first.", teleport_delights)
 page:add_action("tp_next", "Teleport to the next interior", "To its entrance, inside its area. Nearest first, then the next one out each time.", teleport_next)
 page:add_action("tp_back", "Teleport back", "Returns to where you were before the teleports.", teleport_back)
 page:add_action("probe", "Log what's around me", "Position, interior, weapon block, doors.", probe)
@@ -1694,7 +1710,10 @@ if type(vise.on_unload) == "function" then
         end
         pinned = {}
         if scan_set ~= nil then
-            call("ITEMSETS::DESTROY_ITEMSET", "u64->", scan_set)
+            local ok, valid = call("ITEMSETS::IS_ITEMSET_VALID", "u64->b", scan_set)
+            if ok and valid == true then
+                call("ITEMSETS::DESTROY_ITEMSET", "u64->", scan_set)
+            end
             scan_set = nil
         end
     end)
