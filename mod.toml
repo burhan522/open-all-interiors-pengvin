@@ -1,5 +1,5 @@
 name = "Open All Interiors"
-version = "1.0.0-pengvin.2"
+version = "1.0.0-pengvin.3"
 author = "AvixWinner (PengVIn port by burhan522)"
 description = "Unlocks doors near you, except in story missions and near bank vaults. Story places, weapons indoors and teleports are in the VISE menu under Extensions, Open Access."
 library = "libopen_all_interiors.so"
