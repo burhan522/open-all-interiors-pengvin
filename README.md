@@ -21,13 +21,13 @@ More is in the VISE menu under **Extensions > Open Access**, off at first unless
 - **Weapons everywhere**: keeps your weapons usable indoors.
 - **Hold open doors that stay locked**
 - **Pause in story missions** and **Pause near bank vaults**: on at first. Switch them off to open doors there too; that can upset a mission or a robbery mod.
-- Teleports to interiors
+- Teleports to interiors. The one to Delights Cabaret also opens it for the story, so back up your save first.
 
 ## What the port changes
 
 - It is a PengVIn mod that hands the scripts to VISE.
 - Only unlocking doors near you is on at first. In the original, story places, weapons and holding doors open are on too.
-- Doors are left alone during story missions and within 90 m of the eight bank vaults, also the ones you aim at, so bank robbery mods keep working. Both pauses can be switched off in the menu.
+- Doors are left alone during story missions and within 90 m of the eight bank vaults, also the ones you aim at. While you are that close yourself, no door is touched. This keeps bank robbery mods working. Both pauses can be switched off in the menu.
 - The self-test touches the story places only when "Unlock all story places" is on.
 - No key chords: Ctrl+Shift+W and Ctrl+Shift+D were easy to press while walking.
 
