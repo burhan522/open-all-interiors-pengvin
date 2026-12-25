@@ -521,7 +521,15 @@ local VAULTS = {
     { -947.54, -1089.72 }, { 1704.29, 61.10 }, { 1626.97, 39.61 }, { 1398.60, 371.78 },
     { 1786.91, 1166.22 }, { -606.76, -292.14 }, { -725.24, -157.03 }, { -1740.97, -497.27 },
 }
-local VAULT_RADIUS = 90.0 -- the widest door search reaches 30 m from you
+local VAULT_RADIUS = 90.0 -- the widest door search around you reaches 30 m
+local function near_vault(x: number, y: number): boolean
+    for _, v in ipairs(VAULTS) do
+        if dist2d(x, y, v[1], v[2]) < VAULT_RADIUS then
+            return true
+        end
+    end
+    return false
+end
 local hold = { nxt = 0.0, on = true, why = "" }
 local function doors_on_hold(ped: string): boolean
     if clock < hold.nxt then
@@ -538,13 +546,8 @@ local function doors_on_hold(ped: string): boolean
         local okp, x, y = coords_of(ped)
         if not okp then
             why = "position unknown"
-        else
-            for _, v in ipairs(VAULTS) do
-                if dist2d(x, y, v[1], v[2]) < VAULT_RADIUS then
-                    why = "bank vault near"
-                    break
-                end
-            end
+        elseif near_vault(x, y) then
+            why = "bank vault near"
         end
     end
     if why ~= hold.why then
@@ -741,6 +744,11 @@ local function aim_tick(player: any)
     aim_last = clock
     local ent = aimed_entity(player)
     if ent then
+        -- Aiming reaches further than the pause around you, so a door at a vault counts by its own place.
+        local ok, x, y = coords_of(ent)
+        if not ok or near_vault(x, y) then
+            return
+        end
         local door = door_of(ent)
         if door ~= nil then
             door_visit(tostring(door), door)
@@ -789,7 +797,8 @@ local function interiors_tick(ped: string)
     local near = {}
     for _, it in ipairs(INTERIORS) do
         local d = dist2d(it[2], it[3], px, py)
-        if d < ENTRANCES_WITHIN then
+        -- Entrances are searched from up to 80 m away, so the ones near a vault are left out by their own place.
+        if d < ENTRANCES_WITHIN and not near_vault(it[2], it[3]) then
             table.insert(near, { d = d, it = it })
         end
     end
@@ -1210,19 +1219,23 @@ local function selftest(wait_near: { number }?)
     check("player", ok0, string.format("ped %s at %.1f, %.1f, %.1f", hex(ped), sx, sy, sz))
     back_pos = { sx, sy, sz }
 
-    -- 2. story places
-    local okp, badp = 0, 0
-    for i, p in ipairs(PLACES) do
-        if unlock_place(p[1]) then
-            okp += 1
-        else
-            badp += 1
+    -- 2. story places: only when they are switched on, as this changes what the story allows
+    if saved.places then
+        local okp, badp = 0, 0
+        for i, p in ipairs(PLACES) do
+            if unlock_place(p[1]) then
+                okp += 1
+            else
+                badp += 1
+            end
+            if i % 40 == 0 then
+                vise.wait(0)
+            end
         end
-        if i % 40 == 0 then
-            vise.wait(0)
-        end
+        check("story places unlocked", okp == #PLACES, string.format("%d ok, %d failed", okp, badp))
+    else
+        log("selftest: story places are switched off: left as they are")
     end
-    check("story places unlocked", okp == #PLACES, string.format("%d ok, %d failed", okp, badp))
 
     -- 3. Delights from outside, then inside, and weapons there
     local at, inside = go_to(DELIGHTS[1], DELIGHTS[2], DELIGHTS[3] + 1.0)
@@ -1469,11 +1482,11 @@ page:add_toggle("all", "Open everything", "Weapons everywhere, auto-unlock doors
     on.weapons and on.doors and on.places, set_all)
 page:add_toggle("weapons", "Weapons everywhere", "Clears the no-weapons bit that clubs and safe places set.", on.weapons,
     function(v) set_flag("weapons", v, "weapons everywhere") end)
-page:add_toggle("doors", "Auto-unlock doors around me", "Finds the doors within 30 m and unlocks them; checks again every 10 s.", on.doors,
+page:add_toggle("doors", "Auto-unlock doors around me", "Unlocks the doors within 30 m and at the entrances of listed buildings near you. Pauses in missions and near bank vaults.", on.doors,
     function(v) set_flag("doors", v, "auto-unlock doors") end)
 page:add_toggle("force", "Hold open doors that stay locked", "When a door's lock will not clear, swing it open and keep it open.", on.force,
     function(v) set_flag("force", v, "hold open stuck doors") end)
-page:add_toggle("aim", "Unlock doors I aim at", "Any distance, with a weapon out.", on.aim,
+page:add_toggle("aim", "Unlock doors I aim at", "Any distance, with a weapon out. Pauses in missions and near bank vaults.", on.aim,
     function(v) set_flag("aim", v, "unlock doors I aim at") end)
 page:add_toggle("places", "Unlock all story places", "Clears the story 'unavailable' flag on " .. #PLACES .. " places every 20 s (not the prison, corrections or the characters' homes). Back up saves first.", on.places,
     function(v) set_flag("places", v, "unlock story places") end)
@@ -1610,7 +1623,7 @@ local function main_tick()
                 doors_report()
             end
         end
-        if on.aim then
+        if on.aim and ped and not doors_on_hold(ped) then
             local player = player_id()
             if player ~= nil then
                 aim_tick(player)
@@ -1650,6 +1663,28 @@ vise.on_tick(function(dt: number)
         perf.over += 1
     end
 end)
+
+-- A reload or switching the mod off: give back the interior a teleport holds and the item set. Not when the game
+-- closes, and not after a game call crashed.
+if type(vise.on_unload) == "function" then
+    vise.on_unload(function(reason: string)
+        if reason == "shutdown" or halted then
+            return
+        end
+        -- Releasing the one you stand in would put you outside, so that one stays.
+        local inside = if next(pinned) ~= nil then interior_of_player() else 0
+        for id in pairs(pinned) do
+            if id ~= inside then
+                call("INTERIOR::UNPIN_INTERIOR", "i32->", id)
+            end
+        end
+        pinned = {}
+        if scan_set ~= nil then
+            call("ITEMSETS::DESTROY_ITEMSET", "u64->", scan_set)
+            scan_set = nil
+        end
+    end)
+end
 
 -- Runs the queued job. Jobs wait between their steps.
 vise.on_tick(function(_dt: number)
