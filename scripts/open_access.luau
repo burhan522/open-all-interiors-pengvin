@@ -199,7 +199,7 @@ end
 
 -- On from the first start (v4, 8 Dec: the user expected it to work without pressing Ctrl+Shift+O);
 -- whatever you switch in the menu or with the keys is remembered and wins over these.
-local on = { weapons = false, doors = true, aim = false, places = false, force = false, hud = false } -- changed here: only doors near you
+local on = { weapons = false, doors = true, aim = false, places = false, force = false, hud = false, hold_mission = true, hold_vault = true } -- changed here: only doors near you
 local learned = { step = 0, etype = 3 } -- best unlock step; entity type that lists objects
 local testing = false
 local test_saved: { [string]: boolean }? = nil -- your toggles while the self-test runs
@@ -523,6 +523,9 @@ local VAULTS = {
 }
 local VAULT_RADIUS = 90.0 -- the widest door search around you reaches 30 m
 local function near_vault(x: number, y: number): boolean
+    if not on.hold_vault then
+        return false
+    end
     for _, v in ipairs(VAULTS) do
         if dist2d(x, y, v[1], v[2]) < VAULT_RADIUS then
             return true
@@ -537,12 +540,15 @@ local function doors_on_hold(ped: string): boolean
     end
     hold.nxt = clock + 0.5
     local why = ""
-    local ok, mission = call("VISE::_IS_MISSION_ACTIVE", "->b")
-    if not ok then
-        why = "mission state unknown"
-    elseif mission == true or mission == 1 then
-        why = "story mission"
-    else
+    if on.hold_mission then
+        local ok, mission = call("VISE::_IS_MISSION_ACTIVE", "->b")
+        if not ok then
+            why = "mission state unknown"
+        elseif mission == true or mission == 1 then
+            why = "story mission"
+        end
+    end
+    if why == "" and on.hold_vault then
         local okp, x, y = coords_of(ped)
         if not okp then
             why = "position unknown"
@@ -1459,6 +1465,10 @@ local page = bridge:add_menu("open_access", "Open Access",
 
 local function set_flag(key: string, value: boolean, what: string)
     on[key] = value
+    if key == "hold_mission" or key == "hold_vault" then
+        hold.nxt = 0.0 -- counts at once
+        interiors_last = -100.0
+    end
     if key == "places" and value then
         places_last_pass = -1000.0
         places_report = true
@@ -1482,12 +1492,16 @@ page:add_toggle("all", "Open everything", "Weapons everywhere, auto-unlock doors
     on.weapons and on.doors and on.places, set_all)
 page:add_toggle("weapons", "Weapons everywhere", "Clears the no-weapons bit that clubs and safe places set.", on.weapons,
     function(v) set_flag("weapons", v, "weapons everywhere") end)
-page:add_toggle("doors", "Auto-unlock doors around me", "Unlocks the doors within 30 m and at the entrances of listed buildings near you. Pauses in missions and near bank vaults.", on.doors,
+page:add_toggle("doors", "Auto-unlock doors around me", "Unlocks the doors within 30 m and at the entrances of listed buildings near you. The two pauses below apply.", on.doors,
     function(v) set_flag("doors", v, "auto-unlock doors") end)
 page:add_toggle("force", "Hold open doors that stay locked", "When a door's lock will not clear, swing it open and keep it open.", on.force,
     function(v) set_flag("force", v, "hold open stuck doors") end)
-page:add_toggle("aim", "Unlock doors I aim at", "Any distance, with a weapon out. Pauses in missions and near bank vaults.", on.aim,
+page:add_toggle("aim", "Unlock doors I aim at", "Any distance, with a weapon out. The two pauses below apply.", on.aim,
     function(v) set_flag("aim", v, "unlock doors I aim at") end)
+page:add_toggle("hold_mission", "Pause in story missions", "Leaves doors alone during a story mission. Off: doors open there too, which can upset a mission.", on.hold_mission,
+    function(v) set_flag("hold_mission", v, "pause in story missions") end)
+page:add_toggle("hold_vault", "Pause near bank vaults", "Leaves doors alone within 90 m of the eight bank vaults. Off: they open too, which can upset robbery mods.", on.hold_vault,
+    function(v) set_flag("hold_vault", v, "pause near bank vaults") end)
 page:add_toggle("places", "Unlock all story places", "Clears the story 'unavailable' flag on " .. #PLACES .. " places every 20 s (not the prison, corrections or the characters' homes). Back up saves first.", on.places,
     function(v) set_flag("places", v, "unlock story places") end)
 page:add_toggle("hud", "Show status on screen", "A line at the top left while something is on.", on.hud,

@@ -15,18 +15,19 @@ Unlocks doors as you walk up to them. A Linux port of [Open All Interiors](https
 
 Needs PengVIn with VISE and game version 1.0.2.1. Doors within about 30 m unlock by themselves, and so do the entrances of listed buildings up to 80 m away.
 
-More is in the VISE menu under **Extensions > Open Access**, and off at first:
+More is in the VISE menu under **Extensions > Open Access**, off at first unless noted:
 
 - **Unlock all story places**: opens places the story keeps closed. Use a separate save for it.
 - **Weapons everywhere**: keeps your weapons usable indoors.
 - **Hold open doors that stay locked**
+- **Pause in story missions** and **Pause near bank vaults**: on at first. Switch them off to open doors there too; that can upset a mission or a robbery mod.
 - Teleports to interiors
 
 ## What the port changes
 
 - It is a PengVIn mod that hands the scripts to VISE.
 - Only unlocking doors near you is on at first. In the original, story places, weapons and holding doors open are on too.
-- Doors are left alone during story missions and within 90 m of the eight bank vaults, also the ones you aim at, so bank robbery mods keep working.
+- Doors are left alone during story missions and within 90 m of the eight bank vaults, also the ones you aim at, so bank robbery mods keep working. Both pauses can be switched off in the menu.
 - The self-test touches the story places only when "Unlock all story places" is on.
 - No key chords: Ctrl+Shift+W and Ctrl+Shift+D were easy to press while walking.
 
